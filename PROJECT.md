@@ -25,6 +25,11 @@ To develop a system that publishes collection schedules by zone and records miss
 **Main CRUD resources (minimum):** Zones, Collection schedules, Missed pickup reports  
 **Key feature beyond CRUD:** Residents see only their own zone schedule, and missed pickups stay open until resolved
 
+## Who can do what
+
+Residents see only their own zone schedule and report missed pickups. The collection crew updates pickups for their
+assigned zones. Only the environment office manages zones and schedules and closes reports.
+
 ---
 
 ## Requirements for every IT304 system
