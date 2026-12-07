@@ -7,10 +7,8 @@ require_once __DIR__ . "/_rules.php";
 
 check_method(["POST"]);
 
-// Remove the logged-in user
 $_SESSION = [];
 
-// Destroy the PHP session
 if (ini_get("session.use_cookies")) {
     $params = session_get_cookie_params();
 

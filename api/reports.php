@@ -11,15 +11,13 @@ $pdo = db();
 
 switch ($_SERVER['REQUEST_METHOD']) {
 
-    // ==========================================
-    // GET: VIEW MISSED PICKUP REPORTS
-    // ==========================================
+
 
     case 'GET':
 
         $role = $user['role'];
 
-        // RESIDENT: View own reports only
+        
         if ($role === 'resident') {
 
             if (isset($_GET['id'])) {
