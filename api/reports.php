@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/_db.php';
@@ -10,9 +11,16 @@ $pdo = db();
 
 switch ($_SERVER['REQUEST_METHOD']) {
 
+    // ==========================================
+    // GET: VIEW MISSED PICKUP REPORTS
+    // ==========================================
+
     case 'GET':
 
-        if ($user['role'] === 'resident') {
+        $role = $user['role'];
+
+        // RESIDENT: View own reports only
+        if ($role === 'resident') {
 
             if (isset($_GET['id'])) {
 
@@ -42,14 +50,32 @@ switch ($_SERVER['REQUEST_METHOD']) {
 
             $stmt->execute([$user['id']]);
 
-        } elseif ($user['role'] === 'environment_office') {
+        }
+
+        // ENVIRONMENT OFFICE: View all reports
+        elseif ($role === 'environment_office') {
+
+            $sql = '
+                SELECT
+                    r.*,
+                    resident.full_name AS resident_name,
+                    z.name AS zone_name,
+                    crew.full_name AS assigned_crew_name
+                FROM missed_pickup_reports r
+                JOIN users resident
+                    ON resident.id = r.resident_id
+                JOIN zones z
+                    ON z.id = r.zone_id
+                LEFT JOIN users crew
+                    ON crew.id = r.assigned_crew_id
+            ';
 
             if (isset($_GET['id'])) {
 
                 $id = getId();
 
                 $stmt = $pdo->prepare(
-                    'SELECT * FROM missed_pickup_reports WHERE id = ?'
+                    $sql . ' WHERE r.id = ?'
                 );
 
                 $stmt->execute([$id]);
@@ -64,21 +90,64 @@ switch ($_SERVER['REQUEST_METHOD']) {
             }
 
             $stmt = $pdo->query(
-                'SELECT r.*, u.full_name AS resident_name,
-                        z.name AS zone_name
-                 FROM missed_pickup_reports r
-                 JOIN users u ON u.id = r.resident_id
-                 JOIN zones z ON z.id = r.zone_id
-                 ORDER BY r.created_at DESC'
+                $sql . ' ORDER BY r.created_at DESC'
             );
 
-        } else {
+        }
 
-            error('Collection crew cannot access missed pickup reports.', 403);
+        // COLLECTION CREW: View assigned reports only
+        elseif ($role === 'collection_crew') {
+
+            $sql = '
+                SELECT
+                    r.*,
+                    resident.full_name AS resident_name,
+                    z.name AS zone_name
+                FROM missed_pickup_reports r
+                JOIN users resident
+                    ON resident.id = r.resident_id
+                JOIN zones z
+                    ON z.id = r.zone_id
+                WHERE r.assigned_crew_id = ?
+            ';
+
+            if (isset($_GET['id'])) {
+
+                $id = getId();
+
+                $stmt = $pdo->prepare(
+                    $sql . ' AND r.id = ?'
+                );
+
+                $stmt->execute([$user['id'], $id]);
+
+                $report = $stmt->fetch();
+
+                if (!$report) {
+                    error('Assigned report not found.', 404);
+                }
+
+                success($report);
+            }
+
+            $stmt = $pdo->prepare(
+                $sql . ' ORDER BY r.created_at DESC'
+            );
+
+            $stmt->execute([$user['id']]);
+
+        }
+
+        else {
+            error('Unauthorized access.', 403);
         }
 
         success($stmt->fetchAll());
 
+
+    // ==========================================
+    // POST: RESIDENT SUBMITS A REPORT
+    // ==========================================
 
     case 'POST':
 
@@ -109,9 +178,6 @@ switch ($_SERVER['REQUEST_METHOD']) {
             error('You do not have an assigned zone.', 403);
         }
 
-        // Zone and resident ID are obtained from authentication.
-        // Never trust IDs supplied by the React application.
-
         $stmt = $pdo->prepare(
             'INSERT INTO missed_pickup_reports
              (zone_id, resident_id, status, report_date)
@@ -134,61 +200,202 @@ switch ($_SERVER['REQUEST_METHOD']) {
         ], 201);
 
 
-    case 'PUT':
+    // ==========================================
+    // PUT: ASSIGN OR UPDATE A REPORT
+    // ==========================================
 
-        requireEnvironmentOffice($user);
+    case 'PUT':
 
         $id = getId();
         $input = getJsonInput();
 
-        // Only the status field is accepted.
-        if (
-            count($input) !== 1 ||
-            !array_key_exists('status', $input)
-        ) {
-            error('Only the status field can be updated.', 403);
+        // ENVIRONMENT OFFICE: Assign report to crew
+        if ($user['role'] === 'environment_office') {
+
+            if (
+                count($input) !== 1 ||
+                !array_key_exists('assigned_crew_id', $input)
+            ) {
+                error(
+                    'Only the assigned_crew_id field can be updated.',
+                    403
+                );
+            }
+
+            $crewId = filter_var(
+                $input['assigned_crew_id'],
+                FILTER_VALIDATE_INT
+            );
+
+            if (!$crewId || $crewId <= 0) {
+                error('A valid collection crew ID is required.', 422);
+            }
+
+            // Find report and its zone
+            $stmt = $pdo->prepare(
+                'SELECT id, zone_id, status
+                 FROM missed_pickup_reports
+                 WHERE id = ?'
+            );
+
+            $stmt->execute([$id]);
+
+            $report = $stmt->fetch();
+
+            if (!$report) {
+                error('Report not found.', 404);
+            }
+
+            if ($report['status'] === 'Resolved') {
+                error('Resolved reports cannot be reassigned.', 409);
+            }
+
+            // Verify crew role and matching zone
+            $stmt = $pdo->prepare(
+                'SELECT id
+                 FROM users
+                 WHERE id = ?
+                   AND role = "collection_crew"
+                   AND zone_id = ?'
+            );
+
+            $stmt->execute([
+                $crewId,
+                $report['zone_id']
+            ]);
+
+            if (!$stmt->fetch()) {
+                error(
+                    'The selected crew member is invalid or belongs to another zone.',
+                    422
+                );
+            }
+
+            $stmt = $pdo->prepare(
+                'UPDATE missed_pickup_reports
+                 SET assigned_crew_id = ?,
+                     assigned_by = ?,
+                     assigned_at = CURRENT_TIMESTAMP,
+                     status = "Assigned"
+                 WHERE id = ?'
+            );
+
+            $stmt->execute([
+                $crewId,
+                $user['id'],
+                $id
+            ]);
+
+            success([
+                'message' => 'Report assigned successfully.',
+                'assigned_crew_id' => $crewId,
+                'status' => 'Assigned'
+            ]);
         }
 
-        if ($input['status'] !== 'Resolved') {
-            error('The Environment Office can only resolve reports.', 409);
+        // COLLECTION CREW: Update assigned report status
+        elseif ($user['role'] === 'collection_crew') {
+
+            if (
+                count($input) !== 1 ||
+                !array_key_exists('status', $input)
+            ) {
+                error('Only the status field can be updated.', 403);
+            }
+
+            $newStatus = $input['status'];
+
+            if (!in_array(
+                $newStatus,
+                ['In Progress', 'Resolved'],
+                true
+            )) {
+                error('Invalid report status.', 422);
+            }
+
+            $stmt = $pdo->prepare(
+                'SELECT id, status
+                 FROM missed_pickup_reports
+                 WHERE id = ?
+                   AND assigned_crew_id = ?'
+            );
+
+            $stmt->execute([
+                $id,
+                $user['id']
+            ]);
+
+            $report = $stmt->fetch();
+
+            if (!$report) {
+                error(
+                    'Report not found or not assigned to you.',
+                    404
+                );
+            }
+
+            // Enforce the correct status sequence
+            if (
+                $report['status'] === 'Assigned' &&
+                $newStatus !== 'In Progress'
+            ) {
+                error(
+                    'You must mark the report In Progress first.',
+                    409
+                );
+            }
+
+            if (
+                $report['status'] === 'In Progress' &&
+                $newStatus !== 'Resolved'
+            ) {
+                error(
+                    'The report is already In Progress.',
+                    409
+                );
+            }
+
+            if ($report['status'] === 'Resolved') {
+                error('This report is already resolved.', 409);
+            }
+
+            $stmt = $pdo->prepare(
+                'UPDATE missed_pickup_reports
+                 SET status = ?,
+                     resolved_by = CASE
+                         WHEN ? = "Resolved" THEN ?
+                         ELSE resolved_by
+                     END,
+                     resolved_at = CASE
+                         WHEN ? = "Resolved" THEN CURRENT_TIMESTAMP
+                         ELSE NULL
+                     END
+                 WHERE id = ?
+                   AND assigned_crew_id = ?'
+            );
+
+            $stmt->execute([
+                $newStatus,
+                $newStatus,
+                $user['id'],
+                $newStatus,
+                $id,
+                $user['id']
+            ]);
+
+            if ($stmt->rowCount() !== 1) {
+                error('Report could not be updated.', 409);
+            }
+
+            success([
+                'message' => 'Report status updated successfully.',
+                'status' => $newStatus
+            ]);
         }
 
-        $stmt = $pdo->prepare(
-            'SELECT id, status
-             FROM missed_pickup_reports
-             WHERE id = ?'
-        );
-
-        $stmt->execute([$id]);
-
-        $report = $stmt->fetch();
-
-        if (!$report) {
-            error('Report not found.', 404);
+        else {
+            error('You are not authorized to update reports.', 403);
         }
-
-        if ($report['status'] === 'Resolved') {
-            error('This report has already been resolved.', 409);
-        }
-
-        $stmt = $pdo->prepare(
-            'UPDATE missed_pickup_reports
-             SET status = "Resolved",
-                 resolved_by = ?,
-                 resolved_at = CURRENT_TIMESTAMP
-             WHERE id = ? AND status = "Open"'
-        );
-
-        $stmt->execute([$user['id'], $id]);
-
-        if ($stmt->rowCount() !== 1) {
-            error('Report could not be resolved.', 409);
-        }
-
-        success([
-            'message' => 'Missed pickup report resolved successfully.',
-            'status' => 'Resolved'
-        ]);
 
 
     default:

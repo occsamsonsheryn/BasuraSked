@@ -75,17 +75,24 @@ CREATE TABLE `missed_pickup_reports` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `zone_id` INT UNSIGNED NOT NULL,
   `resident_id` INT UNSIGNED NOT NULL,
-  `status` ENUM('Open', 'Resolved')
+  `assigned_crew_id` INT UNSIGNED NULL
+    COMMENT 'Collection Crew member assigned to handle this report',
+  `assigned_by` INT UNSIGNED NULL
+    COMMENT 'User ID of the Environment Office staff who assigned the report',
+  `assigned_at` TIMESTAMP NULL DEFAULT NULL,
+  `status` ENUM('Open', 'Assigned', 'In Progress', 'Resolved')
     NOT NULL DEFAULT 'Open'
-    COMMENT 'Remains Open until officially closed by Environment Office',
+    COMMENT 'Report workflow: Open, Assigned, In Progress, Resolved',
   `report_date` DATE NOT NULL,
   `resolved_by` INT UNSIGNED NULL
-    COMMENT 'User ID of the Environment Office staff who resolved the report',
+    COMMENT 'User ID of the Collection Crew member who resolved the report',
   `resolved_at` TIMESTAMP NULL DEFAULT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_reports_zone_id` (`zone_id`),
   KEY `idx_reports_resident_id` (`resident_id`),
+  KEY `idx_reports_assigned_crew_id` (`assigned_crew_id`),
+  KEY `idx_reports_assigned_by` (`assigned_by`),
   KEY `idx_reports_status` (`status`),
   KEY `idx_reports_resolved_by` (`resolved_by`),
   CONSTRAINT `fk_reports_zone`
@@ -96,6 +103,14 @@ CREATE TABLE `missed_pickup_reports` (
     FOREIGN KEY (`resident_id`) REFERENCES `users` (`id`)
     ON UPDATE CASCADE
     ON DELETE CASCADE,
+  CONSTRAINT `fk_reports_assigned_crew`
+    FOREIGN KEY (`assigned_crew_id`) REFERENCES `users` (`id`)
+    ON UPDATE CASCADE
+    ON DELETE SET NULL,
+  CONSTRAINT `fk_reports_assigned_by`
+    FOREIGN KEY (`assigned_by`) REFERENCES `users` (`id`)
+    ON UPDATE CASCADE
+    ON DELETE SET NULL,
   CONSTRAINT `fk_reports_resolved_by`
     FOREIGN KEY (`resolved_by`) REFERENCES `users` (`id`)
     ON UPDATE CASCADE

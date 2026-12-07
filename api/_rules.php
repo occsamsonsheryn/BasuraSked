@@ -3,7 +3,6 @@
 
 header("Content-Type: application/json; charset=utf-8");
 
-// Check allowed HTTP methods.
 function check_method(array $allowed): void
 {
     $method = $_SERVER["REQUEST_METHOD"];
@@ -14,7 +13,6 @@ function check_method(array $allowed): void
     }
 }
 
-// Role permissions.
 function requireResident(array $user): void
 {
     if ($user["role"] !== "resident") {
@@ -39,7 +37,6 @@ function requireZone(array $user, int $zoneId): void
     }
 }
 
-// Validate that a zone exists.
 function validateZone(PDO $pdo, int $zoneId): void
 {
     $stmt = $pdo->prepare(
@@ -53,7 +50,6 @@ function validateZone(PDO $pdo, int $zoneId): void
     }
 }
 
-// Validate garbage type.
 function validateGarbageType(string $type): void
 {
     $allowed = [
@@ -68,7 +64,6 @@ function validateGarbageType(string $type): void
     }
 }
 
-// Validate collection day.
 function validateCollectionDay(string $day): void
 {
     $allowed = [
@@ -86,7 +81,6 @@ function validateCollectionDay(string $day): void
     }
 }
 
-// Validate collection status.
 function validateCollectionStatus(string $status): void
 {
     $allowed = [
