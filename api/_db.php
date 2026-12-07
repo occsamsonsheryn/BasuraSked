@@ -6,12 +6,12 @@
 
 function load_db_config(): array
 {
-    $server = _DIR_ . '/../../config.php';
+    $server = __DIR__ . '/../../config.php';
     if (is_file($server)) {
         return require $server;
     }
 
-    $local = _DIR_ . '/config.local.php';
+    $local = __DIR__ . '/config.local.php';
     if (is_file($local)) {
         return require $local;
     }
