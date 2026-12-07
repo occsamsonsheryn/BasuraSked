@@ -45,7 +45,11 @@ function db(): PDO
 
             http_response_code(500);
             header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['success' => false, 'message' => 'Database connection failed.']);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Database connection failed.',
+                'debug' => $e->getMessage()
+            ]);
             exit;
         }
     }
