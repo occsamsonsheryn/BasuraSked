@@ -1,7 +1,6 @@
-
 <?php
 
-function respond(int $status, array $data): never
+function respond(int $status, array $data)
 {
     http_response_code($status);
 
@@ -11,7 +10,7 @@ function respond(int $status, array $data): never
     exit;
 }
 
-function success(array $data = [], int $status = 200): never
+function success(array $data = [], int $status = 200)
 {
     respond($status, [
         'success' => true,
@@ -19,7 +18,7 @@ function success(array $data = [], int $status = 200): never
     ]);
 }
 
-function error(string $message, int $status = 400): never
+function error(string $message, int $status = 400)
 {
     respond($status, [
         'success' => false,
