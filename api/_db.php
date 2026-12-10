@@ -29,26 +29,33 @@ function db(): PDO
     if ($pdo === null) {
         $c = load_db_config();
 
+        $port = $c['db_port'] ?? '3306';
+        $options = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ];
+
+        // Encrypted connection for cloud databases (optional)
+        if (!empty($c['db_ssl_ca'])) {
+            $options[PDO::MYSQL_ATTR_SSL_CA] = $c['db_ssl_ca'];
+        }
+
         try {
             $pdo = new PDO(
-                "mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4",
+                "mysql:host={$c['db_host']};port={$port};dbname={$c['db_name']};charset=utf8mb4",
                 $c['db_user'],
                 $c['db_pass'],
-                [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                ]
+                $options
             );
         } catch (PDOException $e) {
-            // Real reason goes to the server error log, not the browser
+            // Real reason goes to the server log (Render > Logs), not the browser
             error_log('DB connection failed: ' . $e->getMessage());
 
             http_response_code(500);
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode([
                 'success' => false,
-                'message' => 'Database connection failed.',
-                'debug' => $e->getMessage()
+                'message' => 'Database connection failed.'
             ]);
             exit;
         }
@@ -57,4 +64,4 @@ function db(): PDO
     return $pdo;
 }
 
-    $pdo = db();
+$pdo = db();
