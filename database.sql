@@ -1,10 +1,4 @@
 
-CREATE DATABASE IF NOT EXISTS `it304_local`
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-USE `it304_local`;
-
 -- 1. ZONES TABLE
 CREATE TABLE `zones` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
